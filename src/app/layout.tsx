@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "带货剪手 - 电商带货短视频 AI 生成",
-  description: "上传商品图，AI 生成脚本，一键生成带货短视频",
+  title: "爆款视频工厂 - AI 电商带货 SaaS",
+  description: "商品图进来，带货视频出去；面向商家和代运营团队的 AI 带货短视频 SaaS 平台",
 };
 
 export default function RootLayout({

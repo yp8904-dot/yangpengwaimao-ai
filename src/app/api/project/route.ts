@@ -2,12 +2,22 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { projects } from "@/lib/db/schema";
 import { eq, desc } from "drizzle-orm";
+import { getCurrentUser } from "@/lib/auth";
 
 // 获取项目列表
 export async function GET() {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json([]);
+    }
+
     const db = getDb();
-    const result = await db.select().from(projects).orderBy(desc(projects.createdAt));
+    const result = await db
+      .select()
+      .from(projects)
+      .where(eq(projects.userId, user.id))
+      .orderBy(desc(projects.createdAt));
     return NextResponse.json(result);
   } catch (error) {
     console.error("获取项目列表失败:", error);
@@ -21,6 +31,11 @@ export async function GET() {
 // 创建新项目
 export async function POST(req: NextRequest) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: "请先登录后再创建项目" }, { status: 401 });
+    }
+
     const body = await req.json();
     const db = getDb();
 
@@ -32,6 +47,7 @@ export async function POST(req: NextRequest) {
     const newProject = await db
       .insert(projects)
       .values({
+        userId: user.id,
         name: body.name || "未命名项目",
         productName: body.productName,
         productCategory: body.productCategory,

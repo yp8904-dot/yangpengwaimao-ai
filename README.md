@@ -295,3 +295,21 @@ pnpm build
 ## License
 
 MIT
+---
+
+## SaaS 外网部署
+
+项目已经补齐本地 SaaS 闭环，并新增了外网部署结构：
+
+- 正式环境变量模板：`.env.example`、`.env.production.example`
+- Docker 部署：`Dockerfile`、`docker-compose.yml`
+- 健康检查：`/api/health`
+- 外网部署说明：`docs/外网部署说明.md`
+
+最小部署流程：
+
+```bash
+cp .env.production.example .env.production.local
+docker compose build
+docker compose up -d
+```

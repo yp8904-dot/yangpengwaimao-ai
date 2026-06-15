@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { projects } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { getCurrentUser } from "@/lib/auth";
 
 // 允许通过 PATCH 更新的字段白名单（禁止透传 id/createdAt 等，防止字段注入/主键破坏）
 const PATCHABLE_FIELDS = [
@@ -37,9 +38,14 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: "请先登录" }, { status: 401 });
+    }
+
     const { id } = await params;
     const db = getDb();
-    const result = await db.select().from(projects).where(eq(projects.id, id));
+    const result = await db.select().from(projects).where(and(eq(projects.id, id), eq(projects.userId, user.id)));
 
     if (result.length === 0) {
       return NextResponse.json({ error: "项目不存在" }, { status: 404 });
@@ -61,6 +67,11 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: "请先登录" }, { status: 401 });
+    }
+
     const { id } = await params;
     const body = await req.json();
     const db = getDb();
@@ -85,7 +96,7 @@ export async function PATCH(
     const result = await db
       .update(projects)
       .set({ ...updates, updatedAt: new Date() })
-      .where(eq(projects.id, id))
+      .where(and(eq(projects.id, id), eq(projects.userId, user.id)))
       .returning();
 
     if (result.length === 0) {
@@ -108,9 +119,14 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: "请先登录" }, { status: 401 });
+    }
+
     const { id } = await params;
     const db = getDb();
-    await db.delete(projects).where(eq(projects.id, id));
+    await db.delete(projects).where(and(eq(projects.id, id), eq(projects.userId, user.id)));
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("删除项目失败:", error);

@@ -1,0 +1,12 @@
+﻿version: "3.9"
+services:
+  daihuo-saas:
+    build: .
+    container_name: daihuo-saas
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.production.local
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

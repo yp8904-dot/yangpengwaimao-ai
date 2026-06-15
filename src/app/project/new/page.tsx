@@ -193,6 +193,10 @@ export default function NewProjectPage() {
           productImages: [],
         }),
       });
+      if (projectRes.status === 401) {
+        router.push("/login");
+        throw new Error("请先登录后再创建项目");
+      }
       if (!projectRes.ok) throw new Error("项目创建失败，请重试");
       const project = await projectRes.json();
 
@@ -272,7 +276,14 @@ export default function NewProjectPage() {
       if (selectedTemplateId) {
         incrementUseCount(selectedTemplateId);
       }
-      if (!scriptRes.ok) throw new Error("脚本生成失败，请检查 LLM 设置后重试");
+      if (scriptRes.status === 401) {
+        router.push("/login");
+        throw new Error("请先登录后再生成脚本");
+      }
+      if (!scriptRes.ok) {
+        const scriptError = await scriptRes.json().catch(() => ({}));
+        throw new Error(scriptError.error || "脚本生成失败，请检查 LLM 设置后重试");
+      }
 
       // 第4步：完成
       setProgress({ step: "done", percent: 100, message: "脚本生成完成！正在跳转..." });

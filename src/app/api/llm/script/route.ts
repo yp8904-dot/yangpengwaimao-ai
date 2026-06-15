@@ -6,7 +6,9 @@ import type { ScriptStyleType } from "@/lib/script-engine/prompts";
 import type { ProductCategory } from "@/lib/script-engine/templates";
 import { getDb } from "@/lib/db";
 import { scripts as scriptsTable, projects } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { getCurrentUser } from "@/lib/auth";
+import { consumeCredit } from "@/lib/billing";
 
 /** scripts 表 styleType 列允许的枚举值 */
 const VALID_SCRIPT_STYLE = new Set(["pain_point", "scene", "comparison", "story", "custom"]);
@@ -75,6 +77,11 @@ function normalizeStyle(raw: unknown): ScriptStyleType {
 
 // 生成带货脚本
 export async function POST(req: NextRequest) {
+  const currentUser = await getCurrentUser();
+  if (!currentUser) {
+    return NextResponse.json({ error: "请先登录后再生成脚本" }, { status: 401 });
+  }
+
   const body = await req.json();
   const {
     productImages,
@@ -97,6 +104,19 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const projectId = body.projectId as string | undefined;
+    if (projectId) {
+      const db = getDb();
+      const projectResult = await db
+        .select()
+        .from(projects)
+        .where(and(eq(projects.id, projectId), eq(projects.userId, currentUser.id)));
+
+      if (projectResult.length === 0) {
+        return NextResponse.json({ error: "项目不存在，或不属于当前账号" }, { status: 404 });
+      }
+    }
+
     // 商品图分析：将本地路径转为 base64 后传给视觉模型
     let analysis = body.productAnalysis;
     if (!analysis && productImages?.length > 0 && llmConfig) {
@@ -128,9 +148,16 @@ export async function POST(req: NextRequest) {
       llmConfig,
     });
 
+    const nextCredits = await consumeCredit({
+      userId: currentUser.id,
+      projectId,
+      action: "generate_script",
+      amount: 1,
+      note: `生成脚本：${productName}`,
+    });
+
     // 落库：把生成的脚本写入 scripts 表，供脚本页/素材页按 projectId 读取
     let savedScripts = scripts;
-    const projectId = body.projectId;
     if (projectId) {
       try {
         const db = getDb();
@@ -170,7 +197,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ scripts: savedScripts, analysis });
+    return NextResponse.json({ scripts: savedScripts, analysis, credits: nextCredits });
   } catch (error) {
     console.error("脚本生成失败:", error);
     const errMsg = error instanceof Error ? error.message : String(error);

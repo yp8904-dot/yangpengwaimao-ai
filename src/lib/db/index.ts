@@ -4,10 +4,13 @@ import Database from "better-sqlite3";
 import path from "path";
 import fs from "fs";
 import * as schema from "./schema";
+import { appEnv } from "@/lib/env";
 
 // 数据库文件路径，放在项目根目录的 data 目录下
-const DB_DIR = path.join(process.cwd(), "data");
-const DB_PATH = path.join(DB_DIR, "sqlite.db");
+const DB_PATH = path.isAbsolute(appEnv.databasePath)
+  ? appEnv.databasePath
+  : path.join(process.cwd(), "data", path.basename(appEnv.databasePath));
+const DB_DIR = path.dirname(DB_PATH);
 // 迁移文件目录（drizzle-kit generate 产出，随仓库提交）
 const MIGRATIONS_DIR = path.join(process.cwd(), "drizzle");
 
@@ -35,6 +38,66 @@ try {
   }
 } catch (err) {
   console.error("数据库迁移失败:", err);
+}
+
+// 补充 SaaS 账户表和项目归属字段，兼容已有本地数据库
+try {
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      company_name TEXT,
+      plan TEXT NOT NULL DEFAULT 'trial',
+      credits INTEGER NOT NULL DEFAULT 10,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at INTEGER,
+      updated_at INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS user_sessions (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL,
+      token TEXT NOT NULL UNIQUE,
+      expires_at INTEGER NOT NULL,
+      created_at INTEGER,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS orders (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL,
+      plan_code TEXT NOT NULL,
+      plan_name TEXT NOT NULL,
+      amount INTEGER NOT NULL DEFAULT 0,
+      credits_added INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'paid',
+      payment_method TEXT NOT NULL DEFAULT '本地模拟支付',
+      created_at INTEGER,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS usage_logs (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL,
+      project_id TEXT,
+      action TEXT NOT NULL,
+      credits_changed INTEGER NOT NULL DEFAULT 0,
+      note TEXT,
+      created_at INTEGER,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL
+    );
+  `);
+
+  const projectColumns = sqlite.prepare("PRAGMA table_info(projects)").all() as Array<{ name: string }>;
+  const hasUserId = projectColumns.some((column) => column.name === "user_id");
+  if (!hasUserId) {
+    sqlite.exec("ALTER TABLE projects ADD COLUMN user_id TEXT;");
+  }
+} catch (err) {
+  console.error("SaaS 账户表初始化失败:", err);
 }
 
 // 兼容函数式调用

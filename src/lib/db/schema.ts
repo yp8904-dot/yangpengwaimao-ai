@@ -1,8 +1,56 @@
 import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 
+// 用户表
+export const users = sqliteTable("users", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  companyName: text("company_name"),
+  plan: text("plan", { enum: ["trial", "starter", "pro", "team"] }).notNull().default("trial"),
+  credits: integer("credits").notNull().default(10),
+  status: text("status", { enum: ["active", "disabled"] }).notNull().default("active"),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+// 用户会话表
+export const userSessions = sqliteTable("user_sessions", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
+  expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+// 订单表
+export const orders = sqliteTable("orders", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  planCode: text("plan_code").notNull(),
+  planName: text("plan_name").notNull(),
+  amount: integer("amount").notNull().default(0),
+  creditsAdded: integer("credits_added").notNull().default(0),
+  status: text("status", { enum: ["pending", "paid", "failed", "refunded"] }).notNull().default("paid"),
+  paymentMethod: text("payment_method").notNull().default("本地模拟支付"),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+// 用量日志表
+export const usageLogs = sqliteTable("usage_logs", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: text("project_id").references(() => projects.id, { onDelete: "set null" }),
+  action: text("action").notNull(),
+  creditsChanged: integer("credits_changed").notNull().default(0),
+  note: text("note"),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
 // 项目表
 export const projects = sqliteTable("projects", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
   name: text("name").notNull(),
   status: text("status", { enum: ["draft", "scripting", "assets", "video", "composing", "done"] }).notNull().default("draft"),
   productName: text("product_name"),
